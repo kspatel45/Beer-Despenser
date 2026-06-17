@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Signifi Beer Dispenser - Multi-Stage Workflow</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/animate.css/4.1.1/animate.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0a0a0a;
+            color: #ffffff;
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+            user-select: none;
+        }
+
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .beer-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 30px -10px rgba(234, 179, 8, 0.5);
+        }
+
+        .pulse { animation: pulse 2s infinite; }
+        @keyframes pulse {
+            0% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.05); opacity: 0.8; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        .hidden-view { display: none !important; }
+        
+        .admin-btn {
+            position: fixed;
+            bottom: 0;
+            right: 0;
+            width: 50px;
+            height: 50px;
+            opacity: 0;
+            cursor: pointer;
+            z-index: 100;
+        }
+
+        /* POURING ANIMATION STYLES */
+        .glass-container {
+            width: 120px;
+            height: 180px;
+            border: 4px solid rgba(255, 255, 255, 0.2);
+            border-top: none;
+            border-radius: 0 0 20px 20px;
+            position: relative;
+            overflow: hidden;
+            background: rgba(255,255,255,0.05);
+        }
+
+        .beer-liquid {
+            position: absolute;
+            bottom: 0;
+            width: 100%;
+            height: 0%;
+            background: linear-gradient(to top, #d97706, #fbbf24);
+            transition: height linear;
+        }
+
+        .beer-foam {
+            position: absolute;
+            bottom: 0;
+            width: 100%;
+            height: 0;
+            background: white;
+            border-top: 2px solid #eee;
+            transition: bottom linear;
+            z-index: 2;
+        }
+
+        .stream-pour {
+            width: 8px;
+            height: 0;
+            background: #fbbf24;
+            position: absolute;
+            top: -250px;
+            left: 50%;
+            transform: translateX(-50%);
+            box-shadow: 0 0 15px rgba(251, 191, 36, 0.6);
+            z-index: 1;
+        }
+
+        .stream-pour.active {
+            height: 250px;
+        }
+
+        /* Toggle UI */
+        .toggle-container {
+            width: 100%; height: 54px; background: #1a1a1a; border-radius: 12px;
+            position: relative; cursor: pointer; border: 1px solid #333; overflow: hidden;
+        }
+        .toggle-knob {
+            position: absolute; left: 4px; top: 4px; width: 45%; height: 44px;
+            background: #333; border-radius: 8px; transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.75rem; color: white;
+        }
+        .toggle-container.active { background: #f59e0b11; border-color: #f59e0b55; }
+        .toggle-container.active .toggle-knob { left: 52%; background: #f59e0b; color: black; }
+
+        .cmd-display { font-family: monospace; background: rgba(0,0,0,0.4); padding: 2px 6px; border-radius: 4px; font-size: 10px; color: #888; }
+        
+        #view-admin::-webkit-scrollbar { width: 8px; }
+        #view-admin::-webkit-scrollbar-track { background: transparent; }
+        #view-admin::-webkit-scrollbar-thumb { background: #333; border-radius: 10px; }
+    </style>
+</head>
+<body>
+
+    <!-- ID SCAN SCREEN -->
+    <div id="view-scan" class="flex flex-col items-center justify-center h-full text-center p-6">
+        <div class="animate__animated animate__fadeInDown">
+            <h2 class="text-yellow-500 font-bold tracking-widest text-xl mb-2">SIGNIFI SOLUTIONS</h2>
+            <h1 class="text-6xl font-extrabold mb-8">Welcome</h1>
+        </div>
+        <div class="pulse mb-8">
+            <svg class="w-48 h-48 text-yellow-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path>
+            </svg>
+        </div>
+        <p class="text-2xl text-gray-400 animate__animated animate__pulse animate__infinite">Please scan your ID to begin</p>
+    </div>
+
+    <!-- CATALOG SCREEN -->
+    <div id="view-catalog" class="hidden-view h-full flex flex-col p-8">
+        <header class="flex justify-between items-center mb-12">
+            <div>
+                <h2 class="text-yellow-500 font-bold tracking-widest text-sm">SIGNIFI SOLUTIONS</h2>
+                <h1 class="text-4xl font-bold text-white">Select Your Craft</h1>
+            </div>
+            <button onclick="showCart()" class="relative glass-panel px-6 py-3 rounded-full flex items-center space-x-3 hover:bg-yellow-500 transition-all group">
+                <span class="font-bold group-hover:text-black text-white">View Cart</span>
+                <span id="cart-count" class="bg-yellow-500 text-black px-2 py-0.5 rounded-full text-xs font-bold group-hover:bg-white">0</span>
+            </button>
+        </header>
+        <div id="product-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 flex-1"></div>
+    </div>
+
+    <!-- CART / CHECKOUT SCREEN -->
+    <div id="view-cart" class="hidden-view h-full flex flex-col p-8 items-center">
+        <div class="max-w-4xl w-full flex flex-col h-full">
+            <header class="mb-8 flex items-center">
+                <button onclick="showCatalog()" class="text-gray-400 hover:text-white mr-4 text-2xl">← Back</button>
+                <h1 class="text-4xl font-bold">Your Order</h1>
+            </header>
+            <div id="cart-items" class="flex-1 space-y-4 overflow-y-auto mb-8 pr-2"></div>
+            <div class="glass-panel p-8 rounded-3xl w-full max-w-md mx-auto">
+                <div class="flex justify-between text-2xl font-bold mb-6">
+                    <span>Total</span>
+                    <span id="cart-total">$0.00</span>
+                </div>
+                <button id="checkout-btn" onclick="startPayment()" class="w-full bg-yellow-500 hover:bg-yellow-400 text-black py-4 rounded-xl text-xl font-black uppercase tracking-widest transition-all">
+                    Checkout
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- PAYMENT SCREEN -->
+    <div id="view-payment" class="hidden-view h-full flex flex-col items-center justify-center text-center p-6">
+        <div class="animate__animated animate__fadeIn">
+            <h1 class="text-5xl font-bold mb-4">Payment Required</h1>
+            <p class="text-xl text-gray-400 mb-8">Tap, Insert, or Swipe your card</p>
+            <div class="mb-8">
+                <svg class="animate-spin h-20 w-20 text-yellow-500 mx-auto" viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" fill="none"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+            </div>
+        </div>
+    </div>
+
+    <!-- SUCCESS SCREEN (DISPENSING) -->
+    <div id="view-success" class="hidden-view h-full flex flex-col items-center justify-center text-center p-6">
+        <div class="w-full max-w-5xl">
+            <h1 id="dispense-item-name" class="text-5xl font-extrabold mb-2 text-white">Beer Name</h1>
+            <p id="tap-instruction" class="text-2xl text-yellow-500 font-bold mb-16">Dispensing...</p>
+            
+            <div class="flex justify-center items-end space-x-12 relative h-[300px]">
+                <!-- THE BEER ANIMATION UI -->
+                <div class="flex flex-col items-center">
+                    <div id="pour-stream" class="stream-pour"></div>
+                    <div class="glass-container">
+                        <div id="beer-liquid" class="beer-liquid"></div>
+                        <div id="beer-foam" class="beer-foam"></div>
+                    </div>
+                    <div class="mt-6 glass-panel px-6 py-2 rounded-full border-yellow-500/50">
+                        <span id="active-tap-label" class="text-yellow-500 font-bold text-xl uppercase">Tap 1</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ADMIN MODAL -->
+    <div id="view-admin" class="hidden-view fixed inset-0 bg-black z-50 p-8 overflow-y-auto">
+        <div class="max-w-6xl mx-auto">
+            <div class="flex justify-between items-center mb-8">
+                <h1 class="text-3xl font-bold text-yellow-500">Kiosk Management</h1>
+                <div class="flex items-center space-x-6">
+                    <div class="flex items-center space-x-2 glass-panel p-2 rounded-xl">
+                        <span class="text-[10px] text-gray-500 uppercase font-bold px-2">Save CMD:</span>
+                        <input type="text" id="save-cmd-input" class="bg-black border border-gray-700 p-1 rounded text-xs font-mono w-24 outline-none text-yellow-500">
+                        <button onclick="saveAllParams()" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg font-bold">
+                            Save Params
+                        </button>
+                    </div>
+                    <button onclick="closeAdmin()" class="bg-red-600 hover:bg-red-700 text-white px-6 py-2 rounded-lg font-bold">Exit</button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-4 gap-8 mb-8">
+                <div class="glass-panel p-6 rounded-2xl">
+                    <h3 class="text-sm font-bold mb-4 text-gray-400 uppercase tracking-widest">Serial Communication</h3>
+                    <button id="connect-serial" onclick="connectSerial()" class="w-full bg-blue-600 hover:bg-blue-700 p-4 rounded-xl font-bold transition-all mb-4">Connect Device</button>
+                    <div class="mb-4">
+                        <label class="text-[10px] text-gray-500 uppercase font-bold mb-1 block">Line Ending</label>
+                        <select id="line-ending-select" onchange="updateLineEnding(this.value)" class="w-full bg-black border border-gray-700 p-2 rounded text-xs text-white outline-none">
+                            <option value="none">None</option>
+                            <option value="\n">LF (\n)</option>
+                            <option value="\r">CR (\r)</option>
+                            <option value="\r\n">LF/CR (\r\n)</option>
+                        </select>
+                    </div>
+                    <div id="serial-status" class="text-xs text-gray-500 font-mono text-center">Disconnected</div>
+                </div>
+
+                <div class="glass-panel p-6 rounded-2xl">
+                    <h3 class="text-sm font-bold mb-4 text-gray-400 uppercase tracking-widest">Manual Command</h3>
+                    <div class="flex space-x-2">
+                        <input type="text" id="manual-cmd" placeholder="Type command..." class="flex-1 bg-black border border-gray-700 p-3 rounded-xl text-xs outline-none focus:border-yellow-500 transition-all font-mono">
+                        <button onclick="sendManualCommand()" class="bg-yellow-500 text-black px-4 rounded-xl font-bold hover:bg-yellow-400">SEND</button>
+                    </div>
+                </div>
+
+                <div class="glass-panel p-6 rounded-2xl">
+                    <h3 class="text-sm font-bold text-gray-400 uppercase tracking-widest mb-2">Free Dispense</h3>
+                    <div id="free-dispense-toggle" onclick="toggleFreeDispense()" class="toggle-container mb-4">
+                        <div class="toggle-knob">OFF</div>
+                    </div>
+                </div>
+
+                <div class="glass-panel p-6 rounded-2xl">
+                    <h3 class="text-sm font-bold text-gray-400 uppercase tracking-widest mb-2">Sensors</h3>
+                    <div id="sensor-toggle" onclick="toggleSensors()" class="toggle-container mb-4">
+                        <div class="toggle-knob">ENABLED</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="glass-panel p-6 rounded-2xl">
+                <h3 class="text-sm font-bold mb-6 text-gray-400 uppercase tracking-widest border-b border-gray-800 pb-2">Products Configuration</h3>
+                <!-- Product list expanded for 3 stages -->
+                <div id="admin-product-list" class="grid grid-cols-1 xl:grid-cols-2 gap-6"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="admin-btn" onclick="promptAdmin()"></div>
+
+    <script>
+        // --- CONSTANTS ---
+        // Updated Default Products with 3-Stage logic fields
+        const DEFAULT_PRODUCTS = [
+            { 
+                id: 1, name: 'Molson Canadian', img: 'https://images.unsplash.com/photo-1518176258769-f243054a450c?auto=format&fit=crop&q=80&w=400', tap: 1,
+                startCmd1: 'P1_ON', stopCmd1: 'P1_OFF', time1: 5, pause1: 1,
+                startCmd2: '', stopCmd2: '', time2: 0, pause2: 0,
+                startCmd3: '', stopCmd3: '', time3: 0
+            },
+            { 
+                id: 2, name: 'Labatt Blue', img: 'https://images.unsplash.com/photo-1555658636-6e4a36218be7?auto=format&fit=crop&q=80&w=400', tap: 2,
+                startCmd1: 'P2_ON', stopCmd1: 'P2_OFF', time1: 5, pause1: 1,
+                startCmd2: '', stopCmd2: '', time2: 0, pause2: 0,
+                startCmd3: '', stopCmd3: '', time3: 0
+            },
+            { 
+                id: 3, name: 'Old Credit Brewery\'s', img: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTjLseP9sUUh_Y2sxYG6Kf1cudIHTRTDEBENg&s', tap: 3,
+                startCmd1: 'P3_ON', stopCmd1: 'P3_OFF', time1: 5, pause1: 1,
+                startCmd2: '', stopCmd2: '', time2: 0, pause2: 0,
+                startCmd3: '', stopCmd3: '', time3: 0
+            },
+            { 
+                id: 4, name: 'Moosehead Lager', img: 'https://images.unsplash.com/photo-1535958636474-b021ee887b13?auto=format&fit=crop&q=80&w=400', tap: 4,
+                startCmd1: 'P4_ON', stopCmd1: 'P4_OFF', time1: 5, pause1: 1,
+                startCmd2: '', stopCmd2: '', time2: 0, pause2: 0,
+                startCmd3: '', stopCmd3: '', time3: 0
+            }
+        ];
+
+        const DEFAULT_ADMIN = {
+            freeOn: "FREE_ON", freeOff: "FREE_OFF", isFreeActive: false,
+            sensorOn: "SENS_ON", sensorOff: "SENS_OFF", areSensorsDisabled: false,
+            saveCmd: "SAVE", lineEnding: "\n"
+        };
+
+        // --- STATE ---
+        let products = [];
+        let adminData = {};
+        let cart = [];
+        let serialPort = null;
+        let currentView = 'view-scan';
+        let idleTimer = null;
+        let isDispensing = false;
+
+        // --- INACTIVITY TIMER ---
+        function resetIdleTimer() {
+            if (isDispensing) return; // Don't reset during a pour
+            clearTimeout(idleTimer);
+            if (currentView !== 'view-scan' && currentView !== 'view-admin') {
+                idleTimer = setTimeout(() => {
+                    cart = [];
+                    updateCartUI();
+                    showView('view-scan');
+                }, 10000); // 10 seconds
+            }
+        }
+
+        window.addEventListener('mousedown', resetIdleTimer);
+        window.addEventListener('touchstart', resetIdleTimer);
+        window.addEventListener('keydown', resetIdleTimer);
+
+        // --- STORAGE LOGIC ---
+        function loadFromStorage() {
+            const storedProducts = localStorage.getItem('kiosk_products_v3'); // Updated version key
+            if (storedProducts) {
+                products = JSON.parse(storedProducts);
+            } else {
+                // Backward compatibility or default init
+                products = DEFAULT_PRODUCTS;
+            }
+
+            const storedAdmin = localStorage.getItem('kiosk_admin_v2');
+            adminData = storedAdmin ? JSON.parse(storedAdmin) : DEFAULT_ADMIN;
+            
+            document.getElementById('save-cmd-input').value = adminData.saveCmd || "SAVE";
+            document.getElementById('line-ending-select').value = adminData.lineEnding || "none";
+            updateToggles();
+        }
+
+        function saveToStorage() {
+            localStorage.setItem('kiosk_products_v3', JSON.stringify(products));
+            localStorage.setItem('kiosk_admin_v2', JSON.stringify(adminData));
+        }
+
+        // --- CORE NAVIGATION ---
+        window.addEventListener('load', loadFromStorage);
+        window.addEventListener('keydown', (e) => {
+            if (e.target.tagName === 'INPUT') return;
+            if (currentView === 'view-scan') showCatalog();
+            else if (currentView === 'view-payment') completeTransaction();
+        });
+
+        function showView(viewId) {
+            currentView = viewId;
+            document.querySelectorAll('body > div').forEach(div => {
+                if(!div.classList.contains('admin-btn')) div.classList.add('hidden-view');
+            });
+            document.getElementById(viewId).classList.remove('hidden-view');
+            resetIdleTimer();
+        }
+
+        function showCatalog() { renderCatalog(); showView('view-catalog'); }
+        function renderCatalog() {
+            const grid = document.getElementById('product-grid');
+            grid.innerHTML = products.map(p => `
+                <div class="beer-card glass-panel rounded-3xl p-6 transition-all animate__animated animate__fadeInUp">
+                    <img src="${p.img}" class="w-full h-48 object-cover rounded-2xl mb-6 shadow-xl border border-gray-800">
+                    <h3 class="text-xl font-bold mb-4 text-white">${p.name}</h3>
+                    <div class="flex justify-between items-center">
+                        <span class="text-yellow-500 font-bold text-lg">$7.50</span>
+                        <button onclick="addToCart(${p.id})" class="bg-yellow-500 text-black font-black px-6 py-2 rounded-full hover:bg-white transition-colors">ADD</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function addToCart(pid) {
+            const count = cart.reduce((s, i) => s + i.qty, 0);
+            if (count >= 4) return showToast("Limit 4 items.");
+            const idx = cart.findIndex(i => i.id === pid);
+            if (idx > -1) cart[idx].qty++;
+            else cart.push({ ...products.find(p => p.id === pid), qty: 1 });
+            updateCartUI();
+            showToast(`Added ${products.find(p => p.id === pid).name}`);
+        }
+
+        function updateCartUI() {
+            document.getElementById('cart-count').innerText = cart.reduce((s, i) => s + i.qty, 0);
+        }
+
+        function showCart() {
+            if (cart.length === 0) return showToast("Cart is empty!");
+            const list = document.getElementById('cart-items');
+            list.innerHTML = cart.map(item => `
+                <div class="glass-panel p-4 rounded-2xl flex items-center justify-between">
+                    <div class="flex items-center space-x-4">
+                        <img src="${item.img}" class="w-16 h-16 rounded-xl object-cover border border-gray-700">
+                        <h4 class="font-bold text-white">${item.name}</h4>
+                    </div>
+                    <div class="flex items-center space-x-6">
+                        <div class="flex items-center bg-black border border-gray-700 rounded-full px-3 py-1">
+                            <button onclick="changeQty(${item.id}, -1)" class="text-yellow-500 font-bold px-2">-</button>
+                            <span class="mx-3 font-bold">${item.qty}</span>
+                            <button onclick="changeQty(${item.id}, 1)" class="text-yellow-500 font-bold px-2">+</button>
+                        </div>
+                        <span class="font-bold text-yellow-500 w-20 text-right">$${(item.qty * 7.5).toFixed(2)}</span>
+                    </div>
+                </div>
+            `).join('');
+            document.getElementById('cart-total').innerText = `$${(cart.reduce((s, i) => s + (i.qty * 7.5), 0)).toFixed(2)}`;
+            showView('view-cart');
+        }
+
+        function changeQty(id, delta) {
+            const item = cart.find(i => i.id === id);
+            item.qty += delta;
+            if (item.qty <= 0) cart = cart.filter(i => i.id !== id);
+            if (cart.length === 0) showCatalog(); else showCart();
+            updateCartUI();
+        }
+
+        function startPayment() { showView('view-payment'); }
+
+        // --- NEW DISPENSING LOGIC (3 STAGES) ---
+        async function completeTransaction() {
+            isDispensing = true;
+            showView('view-success');
+            const instr = document.getElementById('tap-instruction');
+            const stream = document.getElementById('pour-stream');
+            const beerLiquid = document.getElementById('beer-liquid');
+            const beerFoam = document.getElementById('beer-foam');
+            const label = document.getElementById('active-tap-label');
+            const prodName = document.getElementById('dispense-item-name');
+            
+            for (const item of cart) {
+                prodName.innerText = item.name;
+                for (let i = 0; i < item.qty; i++) {
+                    const tid = item.tap || 1;
+                    
+                    // --- PREPARE UI ---
+                    label.innerText = `Tap ${tid}`;
+                    instr.innerHTML = `PLACING GLASS...`;
+                    
+                    beerLiquid.style.transition = 'none';
+                    beerFoam.style.transition = 'none';
+                    beerLiquid.style.height = '0%';
+                    beerFoam.style.bottom = '0%';
+                    beerFoam.style.height = '0px';
+
+                    await new Promise(r => setTimeout(r, 1000));
+                    instr.innerHTML = `DISPENSING...`;
+
+                    // Calculate total visual fill duration to sync percentages
+                    const t1 = (item.time1 || 0) * 1000;
+                    const t2 = (item.time2 || 0) * 1000;
+                    const t3 = (item.time3 || 0) * 1000;
+                    const totalPourTime = t1 + t2 + t3;
+                    const maxFill = 85; // Max CSS height %
+
+                    // --- STAGE 1 ---
+                    if (item.startCmd1 && t1 > 0) {
+                        const targetHeight = (t1 / totalPourTime) * maxFill;
+                        
+                        stream.classList.add('active');
+                        beerLiquid.style.transition = `height ${t1}ms linear`;
+                        beerFoam.style.transition = `bottom ${t1}ms linear`;
+                        
+                        // Send Start 1
+                        await sendSerialCommand(item.startCmd1);
+                        
+                        // Animate part 1
+                        beerLiquid.style.height = `${targetHeight}%`;
+                        beerFoam.style.bottom = `${targetHeight}%`;
+                        beerFoam.style.height = '20px';
+                        
+                        await new Promise(r => setTimeout(r, t1));
+                        
+                        // Send Stop 1
+                        await sendSerialCommand(item.stopCmd1);
+                        stream.classList.remove('active');
+                        
+                        // Pause 1
+                        if (item.pause1 > 0) {
+                            instr.innerHTML = `SETTLING...`;
+                            await new Promise(r => setTimeout(r, item.pause1 * 1000));
+                        }
+                    }
+
+                    // --- STAGE 2 ---
+                    if (item.startCmd2 && t2 > 0) {
+                        const startH = (t1 / totalPourTime) * maxFill;
+                        const targetHeight = ((t1 + t2) / totalPourTime) * maxFill;
+
+                        instr.innerHTML = `DISPENSING...`;
+                        stream.classList.add('active');
+                        beerLiquid.style.transition = `height ${t2}ms linear`;
+                        beerFoam.style.transition = `bottom ${t2}ms linear`;
+
+                        await sendSerialCommand(item.startCmd2);
+                        
+                        beerLiquid.style.height = `${targetHeight}%`;
+                        beerFoam.style.bottom = `${targetHeight}%`;
+
+                        await new Promise(r => setTimeout(r, t2));
+                        
+                        await sendSerialCommand(item.stopCmd2);
+                        stream.classList.remove('active');
+
+                        if (item.pause2 > 0) {
+                             instr.innerHTML = `SETTLING...`;
+                             await new Promise(r => setTimeout(r, item.pause2 * 1000));
+                        }
+                    }
+
+                    // --- STAGE 3 ---
+                    if (item.startCmd3 && t3 > 0) {
+                        instr.innerHTML = `TOPPING OFF...`;
+                        stream.classList.add('active');
+                        beerLiquid.style.transition = `height ${t3}ms linear`;
+                        beerFoam.style.transition = `bottom ${t3}ms linear`;
+
+                        await sendSerialCommand(item.startCmd3);
+                        
+                        beerLiquid.style.height = `${maxFill}%`;
+                        beerFoam.style.bottom = `${maxFill}%`;
+
+                        await new Promise(r => setTimeout(r, t3));
+                        
+                        await sendSerialCommand(item.stopCmd3);
+                        stream.classList.remove('active');
+                    }
+                    
+                    instr.innerText = "POUR COMPLETE";
+                    
+                    if (i < item.qty - 1 || cart.indexOf(item) < cart.length - 1) {
+                        await new Promise(r => setTimeout(r, 2000));
+                        instr.innerText = "PREPARING NEXT...";
+                        await new Promise(r => setTimeout(r, 2000));
+                    }
+                }
+            }
+            instr.innerText = "THANK YOU! ENJOY YOUR DRINK.";
+            isDispensing = false;
+            setTimeout(() => { cart = []; updateCartUI(); showView('view-scan'); }, 4000);
+        }
+
+        // --- SERIAL API ---
+        async function connectSerial() {
+            try {
+                serialPort = await navigator.serial.requestPort();
+                await serialPort.open({ baudRate: 9600 });
+                document.getElementById('serial-status').innerText = "Connected @ 9600";
+                const btn = document.getElementById('connect-serial');
+                btn.innerText = "CONNECTED";
+                btn.classList.replace('bg-blue-600', 'bg-green-600');
+            } catch (e) { document.getElementById('serial-status').innerText = "Error: " + e.message; }
+        }
+
+        async function sendSerialCommand(cmd) {
+            if (!cmd) return;
+            let ending = "";
+            switch(adminData.lineEnding) {
+                case "\\n": ending = "\n"; break;
+                case "\\r": ending = "\r"; break;
+                case "\\r\\n": ending = "\r\n"; break;
+                default: ending = "";
+            }
+            const fullCmd = cmd + ending;
+            if (!serialPort || !serialPort.writable) { console.log("SERIAL SIM: " + fullCmd); return; }
+            try {
+                const writer = serialPort.writable.getWriter();
+                await writer.write(new TextEncoder().encode(fullCmd));
+                writer.releaseLock();
+            } catch (e) { console.error(e); }
+        }
+
+        // --- ADMIN HELPERS ---
+        function updateToggles() {
+            const freeCont = document.getElementById('free-dispense-toggle');
+            freeCont.classList.toggle('active', adminData.isFreeActive);
+            freeCont.querySelector('.toggle-knob').innerText = adminData.isFreeActive ? "ON" : "OFF";
+            const sensCont = document.getElementById('sensor-toggle');
+            sensCont.classList.toggle('active', adminData.areSensorsDisabled);
+            sensCont.querySelector('.toggle-knob').innerText = adminData.areSensorsDisabled ? "DISABLED" : "ENABLED";
+        }
+
+        function toggleFreeDispense() { adminData.isFreeActive = !adminData.isFreeActive; updateToggles(); saveToStorage(); sendSerialCommand(adminData.isFreeActive ? adminData.freeOn : adminData.freeOff); }
+        function toggleSensors() { adminData.areSensorsDisabled = !adminData.areSensorsDisabled; updateToggles(); saveToStorage(); sendSerialCommand(adminData.areSensorsDisabled ? adminData.sensorOff : adminData.sensorOn); }
+        function updateProduct(idx, field, value) { products[idx][field] = value; saveToStorage(); }
+        function updateLineEnding(val) { adminData.lineEnding = val; saveToStorage(); }
+        function saveAllParams() { adminData.saveCmd = document.getElementById('save-cmd-input').value; saveToStorage(); sendSerialCommand(adminData.saveCmd); showToast("Settings Saved"); }
+
+        // --- UPDATED ADMIN RENDERER FOR 3 STAGES ---
+        function renderAdminProducts() {
+            const list = document.getElementById('admin-product-list');
+            list.innerHTML = products.map((p, idx) => `
+                <div class="bg-gray-900/50 p-5 rounded-2xl border border-gray-800 flex flex-col space-y-4">
+                    <div class="flex justify-between items-center border-b border-gray-800 pb-2">
+                         <input type="text" value="${p.name}" oninput="updateProduct(${idx}, 'name', this.value)" class="bg-black/50 border-none text-white font-bold text-lg outline-none w-2/3">
+                         <div class="flex items-center space-x-2">
+                            <label class="text-[9px] text-gray-500 uppercase font-bold">Tap</label>
+                            <input type="number" value="${p.tap}" oninput="updateProduct(${idx}, 'tap', parseInt(this.value))" class="bg-black border border-gray-700 w-12 p-1 rounded text-center text-xs">
+                         </div>
+                    </div>
+                    
+                    <!-- STAGE 1 -->
+                    <div class="space-y-2">
+                        <div class="flex justify-between items-end">
+                            <span class="text-[10px] text-yellow-500 font-bold uppercase tracking-wider">Stage 1 (Main Pour)</span>
+                        </div>
+                        <div class="grid grid-cols-3 gap-2">
+                             <input type="text" placeholder="Start Cmd" value="${p.startCmd1 || ''}" oninput="updateProduct(${idx}, 'startCmd1', this.value)" class="bg-black border border-gray-700 p-2 rounded text-xs font-mono">
+                             <input type="text" placeholder="Stop Cmd" value="${p.stopCmd1 || ''}" oninput="updateProduct(${idx}, 'stopCmd1', this.value)" class="bg-black border border-gray-700 p-2 rounded text-xs font-mono">
+                             <input type="number" placeholder="Secs" step="0.1" value="${p.time1 || 0}" oninput="updateProduct(${idx}, 'time1', parseFloat(this.value))" class="bg-black border border-gray-700 p-2 rounded text-xs text-center">
+                        </div>
+                    </div>
+
+                    <!-- PAUSE 1 -->
+                    <div class="flex items-center space-x-2 py-1 bg-gray-800/30 rounded px-2">
+                        <span class="text-[9px] text-gray-400 uppercase">Delay 1 (Sec)</span>
+                        <input type="number" step="0.1" value="${p.pause1 || 0}" oninput="updateProduct(${idx}, 'pause1', parseFloat(this.value))" class="bg-black border border-gray-700 w-16 p-1 rounded text-xs text-center">
+                        <div class="h-[1px] bg-gray-700 flex-1"></div>
+                    </div>
+
+                    <!-- STAGE 2 -->
+                    <div class="space-y-2">
+                        <span class="text-[10px] text-blue-500 font-bold uppercase tracking-wider">Stage 2</span>
+                        <div class="grid grid-cols-3 gap-2">
+                             <input type="text" placeholder="Start Cmd" value="${p.startCmd2 || ''}" oninput="updateProduct(${idx}, 'startCmd2', this.value)" class="bg-black border border-gray-700 p-2 rounded text-xs font-mono">
+                             <input type="text" placeholder="Stop Cmd" value="${p.stopCmd2 || ''}" oninput="updateProduct(${idx}, 'stopCmd2', this.value)" class="bg-black border border-gray-700 p-2 rounded text-xs font-mono">
+                             <input type="number" placeholder="Secs" step="0.1" value="${p.time2 || 0}" oninput="updateProduct(${idx}, 'time2', parseFloat(this.value))" class="bg-black border border-gray-700 p-2 rounded text-xs text-center">
+                        </div>
+                    </div>
+
+                    <!-- PAUSE 2 -->
+                    <div class="flex items-center space-x-2 py-1 bg-gray-800/30 rounded px-2">
+                        <span class="text-[9px] text-gray-400 uppercase">Delay 2 (Sec)</span>
+                        <input type="number" step="0.1" value="${p.pause2 || 0}" oninput="updateProduct(${idx}, 'pause2', parseFloat(this.value))" class="bg-black border border-gray-700 w-16 p-1 rounded text-xs text-center">
+                        <div class="h-[1px] bg-gray-700 flex-1"></div>
+                    </div>
+
+                    <!-- STAGE 3 -->
+                    <div class="space-y-2">
+                        <span class="text-[10px] text-green-500 font-bold uppercase tracking-wider">Stage 3</span>
+                        <div class="grid grid-cols-3 gap-2">
+                             <input type="text" placeholder="Start Cmd" value="${p.startCmd3 || ''}" oninput="updateProduct(${idx}, 'startCmd3', this.value)" class="bg-black border border-gray-700 p-2 rounded text-xs font-mono">
+                             <input type="text" placeholder="Stop Cmd" value="${p.stopCmd3 || ''}" oninput="updateProduct(${idx}, 'stopCmd3', this.value)" class="bg-black border border-gray-700 p-2 rounded text-xs font-mono">
+                             <input type="number" placeholder="Secs" step="0.1" value="${p.time3 || 0}" oninput="updateProduct(${idx}, 'time3', parseFloat(this.value))" class="bg-black border border-gray-700 p-2 rounded text-xs text-center">
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function promptAdmin() { if (prompt("Admin Password:") === "123") { renderAdminProducts(); showView('view-admin'); } }
+        function closeAdmin() { showView('view-scan'); }
+        function showToast(m) {
+            const d = document.createElement('div');
+            d.className = "fixed top-10 left-1/2 -translate-x-1/2 bg-yellow-500 text-black px-6 py-3 rounded-full font-bold shadow-2xl z-[100] animate__animated animate__fadeInDown";
+            d.innerText = m; document.body.appendChild(d);
+            setTimeout(() => { d.classList.replace('animate__fadeInDown', 'animate__fadeOutUp'); setTimeout(()=>d.remove(),500); }, 2000);
+        }
+    </script>
+</body>
+</html>
